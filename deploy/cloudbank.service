@@ -1,0 +1,15 @@
+[Unit]
+Description=CloudBank Analytics Gunicorn Application Server
+After=network.target
+
+[Service]
+User=ec2-user
+Group=ec2-user
+WorkingDirectory=/opt/cloudbank-analytics
+EnvironmentFile=/opt/cloudbank-analytics/.env
+ExecStart=/opt/cloudbank-analytics/.venv/bin/gunicorn --workers 3 --bind 127.0.0.1:8000 --timeout 60 app:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}CloudBank Analytics (INR){% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="{{ url_for('index') }}" class="brand">
+        <span class="brand-badge">₹</span>
+        <span>
+          <strong>CloudBank</strong>
+          <small>Analytics &amp; Core Banking</small>
+        </span>
+      </a>
+
+      {% if current_user %}
+      <button type="button" class="nav-toggle" id="navToggle" aria-label="Toggle navigation" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="nav-links" id="navLinks">
+        {% if current_user.role == 'analyst' %}
+          <a href="{{ url_for('analytics') }}" class="nav-link {% if request.endpoint == 'analytics' %}active{% endif %}">Compliance Analytics</a>
+          <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">My Account</a>
+          <a href="{{ url_for('transfer') }}" class="nav-link {% if request.endpoint == 'transfer' %}active{% endif %}">Transfer</a>
+          <a href="{{ url_for('history') }}" class="nav-link {% if request.endpoint == 'history' %}active{% endif %}">Statement</a>
+        {% else %}
+          <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+          <a href="{{ url_for('transfer') }}" class="nav-link {% if request.endpoint == 'transfer' %}active{% endif %}">Transfer INR</a>
+          <a href="{{ url_for('history') }}" class="nav-link {% if request.endpoint == 'history' %}active{% endif %}">History</a>
+        {% endif %}
+
+        <div class="nav-user">
+          <div class="user-meta">
+            <span class="user-name">{{ current_user.full_name }}</span>
+            <span class="role-pill role-{{ current_user.role }}">{{ current_user.role|upper }} &middot; {{ current_user.account_id }}</span>
+          </div>
+          <form method="POST" action="{{ url_for('logout') }}" class="inline-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline btn-sm">Sign Out</button>
+          </form>
+        </div>
+      </nav>
+      {% else %}
+      <nav class="nav-links" id="navLinks">
+        <a href="{{ url_for('login') }}" class="nav-link {% if request.endpoint == 'login' %}active{% endif %}">Sign In</a>
+        <a href="{{ url_for('register') }}" class="btn btn-primary btn-sm">Open INR Account</a>
+      </nav>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="main-content container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">
+              <span>{{ message }}</span>
+              <button type="button" class="alert-close" aria-label="Dismiss">&times;</button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>CloudBank Analytics &middot; Denominated in Indian Rupees (INR / ₹)</span>
+      <span>AWS Region: <strong>{{ aws_region }}</strong> &middot; Compliance Threshold: <strong>{{ suspicious_threshold|format_inr }}</strong></span>
+    </div>
+  </footer>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

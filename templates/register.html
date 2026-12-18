@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Open INR Account | CloudBank Analytics{% endblock %}
+
+{% block content %}
+<div class="auth-layout">
+  <section class="auth-hero">
+    <span class="eyebrow">Instant Digital Onboarding</span>
+    <h1>Open Your 10-Digit CloudBank INR Account</h1>
+    <p>
+      Get an auto-generated Indian bank account number starting with <code>1000</code>,
+      real-time balance tracking in ₹, and compliance-monitored transfers.
+    </p>
+    <ul class="feature-list">
+      <li><strong>Customer Accounts:</strong> Instant deposits, withdrawals, peer transfers, and downloadable CSV statements.</li>
+      <li><strong>Compliance Analyst Accounts:</strong> Full system KPIs, Chart.js volume analytics, and high-risk transaction monitoring.</li>
+      <li><strong>PBKDF2 Password Security:</strong> Salted password hashing with Werkzeug and HTTP-only session cookies.</li>
+    </ul>
+  </section>
+
+  <section class="card auth-card">
+    <div class="card-header">
+      <h2>Create CloudBank Account</h2>
+      <p>All accounts are denominated in Indian Rupees (INR / ₹).</p>
+    </div>
+
+    <form method="POST" action="{{ url_for('register') }}" class="form-stack" id="registerForm" novalidate>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label for="full_name">Full Name</label>
+        <input
+          type="text"
+          id="full_name"
+          name="full_name"
+          value="{{ form_data.get('full_name', '') }}"
+          placeholder="e.g. Aarav Sharma"
+          minlength="2"
+          maxlength="100"
+          required
+          autocomplete="name"
+        >
+      </div>
+
+      <div class="form-group">
+        <label for="email">Email Address</label>
+        <input
+          type="email"
+          id="email"
+          name="email"
+          value="{{ form_data.get('email', '') }}"
+          placeholder="e.g. aarav.sharma@example.in"
+          required
+          autocomplete="email"
+        >
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            placeholder="Minimum 8 characters"
+            minlength="8"
+            required
+            autocomplete="new-password"
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="confirm_password">Confirm Password</label>
+          <input
+            type="password"
+            id="confirm_password"
+            name="confirm_password"
+            placeholder="Re-enter password"
+            minlength="8"
+            required
+            autocomplete="new-password"
+          >
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="role">Account Role</label>
+        <select id="role" name="role">
+          <option value="customer" {% if form_data.get('role', 'customer') == 'customer' %}selected{% endif %}>
+            Customer — Personal INR Banking &amp; Transfers
+          </option>
+          <option value="analyst" {% if form_data.get('role') == 'analyst' %}selected{% endif %}>
+            Compliance Analyst — System Analytics &amp; Risk Monitoring
+          </option>
+        </select>
+      </div>
+
+      <div class="form-group {% if form_data.get('role') != 'analyst' %}hidden{% endif %}" id="analystCodeGroup">
+        <label for="analyst_code">Analyst Authorization Code <span class="muted">(if configured)</span></label>
+        <input
+          type="password"
+          id="analyst_code"
+          name="analyst_code"
+          value="{{ form_data.get('analyst_code', '') }}"
+          placeholder="Enter invite code if required by environment"
+          autocomplete="off"
+        >
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Open 10-Digit INR Account</button>
+    </form>
+
+    <div class="auth-footer">
+      Already have an account? <a href="{{ url_for('login') }}">Sign in here</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

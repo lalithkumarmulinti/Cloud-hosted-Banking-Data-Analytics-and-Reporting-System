@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | CloudBank Analytics{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Personal INR Ledger</span>
+    <h1>Welcome, {{ user.full_name }}</h1>
+    <p class="page-subtitle">
+      Account <strong>{{ user.account_id }}</strong> &middot; Currency: <strong>INR (₹)</strong> &middot;
+      Status: <span class="badge badge-success">{{ user.status }}</span>
+    </p>
+  </div>
+  <div class="header-actions">
+    <button type="button" id="syncDashboardBtn" class="btn btn-outline">
+      <span class="live-dot" aria-hidden="true"></span> Sync Live
+    </button>
+    <a href="{{ url_for('transfer') }}" class="btn btn-primary">Send Money (Transfer)</a>
+    <a href="{{ url_for('history') }}" class="btn btn-outline">Full Statement</a>
+  </div>
+</div>
+
+<section class="dashboard-top-grid">
+  <article class="balance-hero-card">
+    <div class="balance-header-row">
+      <span class="balance-label">Available INR Balance</span>
+      <span class="live-pill" id="dashboardLastSync">Live</span>
+    </div>
+    <div class="balance-amount" id="liveBalanceAmount">{{ user.balance|format_inr }}</div>
+    <div class="balance-meta">
+      <div>
+        <span class="meta-label">Account Number</span>
+        <strong class="mono">{{ user.account_id }}</strong>
+      </div>
+      <div>
+        <span class="meta-label">Account Holder</span>
+        <strong>{{ user.full_name }}</strong>
+      </div>
+      <div>
+        <span class="meta-label">Compliance Threshold</span>
+        <strong>{{ suspicious_threshold|format_inr }}</strong>
+      </div>
+    </div>
+    <p class="compliance-note">
+      Transactions of <strong>{{ suspicious_threshold|format_inr }}</strong> or above, or rapid high-frequency bursts,
+      are automatically flagged and reported to Compliance via Amazon SNS.
+    </p>
+  </article>
+
+  <article class="card">
+    <div class="card-header">
+      <h2>Deposit Funds (₹)</h2>
+      <p>Credit Indian Rupees directly into account {{ user.account_id }}.</p>
+    </div>
+    <form method="POST" action="{{ url_for('deposit') }}" data-api-url="{{ url_for('api_deposit') }}" class="form-stack js-amount-form js-async-tx-form" novalidate>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label for="deposit_amount">Amount (INR ₹)</label>
+        <div class="input-prefix-wrap">
+          <span class="input-prefix">₹</span>
+          <input
+            type="number"
+            id="deposit_amount"
+            name="amount"
+            step="0.01"
+            min="0.01"
+            placeholder="10000.00"
+            required
+          >
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="deposit_desc">Remarks <span class="muted">(optional)</span></label>
+        <input
+          type="text"
+          id="deposit_desc"
+          name="description"
+          maxlength="200"
+          placeholder="e.g. Salary credit / NEFT inward"
+        >
+      </div>
+      <button type="submit" class="btn btn-success btn-block">Deposit INR</button>
+    </form>
+  </article>
+
+  <article class="card">
+    <div class="card-header">
+      <h2>Withdraw Funds (₹)</h2>
+      <p>Protected by atomic DynamoDB balance checks.</p>
+    </div>
+    <form method="POST" action="{{ url_for('withdraw') }}" data-api-url="{{ url_for('api_withdraw') }}" class="form-stack js-amount-form js-async-tx-form" novalidate>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label for="withdraw_amount">Amount (INR ₹)</label>
+        <div class="input-prefix-wrap">
+          <span class="input-prefix">₹</span>
+          <input
+            type="number"
+            id="withdraw_amount"
+            name="amount"
+            step="0.01"
+            min="0.01"
+            placeholder="2500.00"
+            required
+          >
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="withdraw_desc">Remarks <span class="muted">(optional)</span></label>
+        <input
+          type="text"
+          id="withdraw_desc"
+          name="description"
+          maxlength="200"
+          placeholder="e.g. ATM / Branch cash withdrawal"
+        >
+      </div>
+      <button type="submit" class="btn btn-danger btn-block">Withdraw INR</button>
+    </form>
+  </article>
+</section>
+
+<section class="card">
+  <div class="card-header-row">
+    <div>
+      <h2>Recent Transactions</h2>
+      <p>Your latest 8 account ledger entries in chronological order.</p>
+    </div>
+    <div class="header-actions">
+      <a href="{{ url_for('export_history_csv') }}" class="btn btn-outline btn-sm">Download CSV</a>
+      <a href="{{ url_for('history') }}" class="btn btn-outline btn-sm">View All</a>
+    </div>
+  </div>
+
+  <div id="recentTransactionsWrap">
+    {% if recent_transactions %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Timestamp (UTC)</th>
+            <th>Type</th>
+            <th>Counterparty</th>
+            <th>Description</th>
+            <th class="text-right">Amount (INR)</th>
+            <th>Compliance</th>
+          </tr>
+        </thead>
+        <tbody id="recentTransactionsBody">
+          {% for tx in recent_transactions %}
+          <tr class="{% if tx.flagged %}row-flagged{% endif %}">
+            <td class="mono nowrap">{{ tx.timestamp|format_utc }}</td>
+            <td>
+              <span class="tx-badge tx-{{ tx.type|lower }}">{{ tx.type }}</span>
+            </td>
+            <td class="mono">{{ tx.counterparty_account_id or 'SELF' }}</td>
+            <td>{{ tx.description or '-' }}</td>
+            <td class="text-right mono fw-semibold {% if tx.type in ['DEPOSIT', 'TRANSFER_IN'] %}text-success{% else %}text-danger{% endif %}">
+              {% if tx.type in ['DEPOSIT', 'TRANSFER_IN'] %}+{% else %}-{% endif %}{{ tx.amount|format_inr }}
+            </td>
+            <td>
+              {% if tx.flagged %}
+                <span class="badge badge-warning" title="{{ tx.flag_reason }}">FLAGGED</span>
+              {% else %}
+                <span class="badge badge-neutral">CLEAR</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state" id="recentTransactionsEmpty">
+      <p>No transactions yet. Use the Deposit form above to add funds in ₹ INR.</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

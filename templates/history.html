@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Transaction History | CloudBank Analytics{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Account Statement</span>
+    <h1>Transaction History</h1>
+    <p class="page-subtitle">
+      Account <strong class="mono">{{ user.account_id }}</strong> &middot;
+      Current Balance: <strong id="historyBalance">{{ user.balance|format_inr }}</strong>
+    </p>
+  </div>
+  <div class="header-actions">
+    <a
+      id="historyExportBtn"
+      href="{{ url_for('export_history_csv', type=filters.type, flagged=filters.flagged, q=filters.q, start_date=filters.start_date, end_date=filters.end_date) }}"
+      data-base-url="{{ url_for('export_history_csv') }}"
+      class="btn btn-primary"
+    >
+      Export Statement CSV
+    </a>
+  </div>
+</div>
+
+<section class="card filter-card">
+  <form method="GET" action="{{ url_for('history') }}" data-api-url="{{ url_for('api_history') }}" id="historyFilterForm" class="filter-grid">
+    <div class="form-group">
+      <label for="q">Search</label>
+      <input
+        type="text"
+        id="q"
+        name="q"
+        value="{{ filters.q }}"
+        placeholder="Tx ID, counterparty, description..."
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="type">Transaction Type</label>
+      <select id="type" name="type">
+        <option value="">All Types</option>
+        <option value="DEPOSIT" {% if filters.type == 'DEPOSIT' %}selected{% endif %}>DEPOSIT</option>
+        <option value="WITHDRAWAL" {% if filters.type == 'WITHDRAWAL' %}selected{% endif %}>WITHDRAWAL</option>
+        <option value="TRANSFER_OUT" {% if filters.type == 'TRANSFER_OUT' %}selected{% endif %}>TRANSFER_OUT</option>
+        <option value="TRANSFER_IN" {% if filters.type == 'TRANSFER_IN' %}selected{% endif %}>TRANSFER_IN</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="flagged">Compliance Status</label>
+      <select id="flagged" name="flagged">
+        <option value="">All Transactions</option>
+        <option value="true" {% if filters.flagged == 'true' %}selected{% endif %}>Flagged Only</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="start_date">From Date</label>
+      <input type="date" id="start_date" name="start_date" value="{{ filters.start_date }}">
+    </div>
+
+    <div class="form-group">
+      <label for="end_date">To Date</label>
+      <input type="date" id="end_date" name="end_date" value="{{ filters.end_date }}">
+    </div>
+
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Apply Filters</button>
+      <a href="{{ url_for('history') }}" id="historyResetBtn" class="btn btn-outline">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-header-row">
+    <div>
+      <h2>Ledger Entries (<span id="historyCount">{{ transactions|length }}</span>)</h2>
+      <p>Sorted newest first. Flagged items include automated compliance reasons.</p>
+    </div>
+    <span class="live-pill" id="historySyncStatus">Live Filter Ready</span>
+  </div>
+
+  <div id="historyTableWrap">
+    {% if transactions %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Timestamp (UTC)</th>
+            <th>Transaction ID</th>
+            <th>Type</th>
+            <th>Counterparty</th>
+            <th>Description</th>
+            <th class="text-right">Amount (INR)</th>
+            <th>Status &amp; Reason</th>
+          </tr>
+        </thead>
+        <tbody id="historyTableBody">
+          {% for tx in transactions %}
+          <tr class="{% if tx.flagged %}row-flagged{% endif %}">
+            <td class="mono nowrap">{{ tx.timestamp|format_utc }}</td>
+            <td class="mono small-text">{{ tx.transaction_id }}</td>
+            <td><span class="tx-badge tx-{{ tx.type|lower }}">{{ tx.type }}</span></td>
+            <td class="mono">{{ tx.counterparty_account_id or 'SELF' }}</td>
+            <td>{{ tx.description or '-' }}</td>
+            <td class="text-right mono fw-semibold {% if tx.type in ['DEPOSIT', 'TRANSFER_IN'] %}text-success{% else %}text-danger{% endif %}">
+              {% if tx.type in ['DEPOSIT', 'TRANSFER_IN'] %}+{% else %}-{% endif %}{{ tx.amount|format_inr }}
+            </td>
+            <td>
+              {% if tx.flagged %}
+                <span class="badge badge-warning">FLAGGED</span>
+                <div class="flag-reason">{{ tx.flag_reason }}</div>
+              {% else %}
+                <span class="badge badge-neutral">CLEAR</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <p>No transactions match the selected filters.</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

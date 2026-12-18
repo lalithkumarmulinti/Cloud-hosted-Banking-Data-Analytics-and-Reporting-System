@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}Compliance Analytics | CloudBank Analytics{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Analyst &amp; Compliance Console</span>
+    <h1>System-Wide INR Analytics &amp; Risk Monitoring</h1>
+    <p class="page-subtitle">
+      Live DynamoDB ledger aggregations across <strong id="kpiActiveAccounts">{{ kpis.active_accounts_count }}</strong> active accounts
+      (System Liquidity: <strong id="kpiSystemBalance">{{ kpis.total_system_balance|format_inr }}</strong>).
+    </p>
+  </div>
+  <div class="header-actions">
+    <button type="button" id="liveFeedToggleBtn" class="btn btn-outline" data-live="true">
+      <span class="live-dot" aria-hidden="true"></span> Live Feed: ON
+    </button>
+    <button type="button" id="refreshAnalyticsBtn" class="btn btn-outline">Refresh Now</button>
+    <button
+      type="button"
+      id="flaggedToggleBtn"
+      class="btn {% if filters.flagged == 'true' %}btn-outline{% else %}btn-warning{% endif %}"
+      data-flagged-only="{{ 'true' if filters.flagged == 'true' else 'false' }}"
+    >
+      {% if filters.flagged == 'true' %}
+        Show All Transactions
+      {% else %}
+        Flagged Only (<span id="flaggedBtnCount">{{ kpis.flagged_count }}</span>)
+      {% endif %}
+    </button>
+    <a
+      id="analyticsExportBtn"
+      href="{{ url_for('export_analytics_csv', type=filters.type, flagged=filters.flagged, q=filters.q, start_date=filters.start_date, end_date=filters.end_date) }}"
+      data-base-url="{{ url_for('export_analytics_csv') }}"
+      class="btn btn-primary"
+    >
+      Export Compliance CSV
+    </a>
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <article class="kpi-card kpi-deposits">
+    <span class="kpi-label">Total Deposits</span>
+    <strong class="kpi-value" id="kpiDeposits">{{ kpis.total_deposits|format_inr }}</strong>
+    <span class="kpi-sub">Cumulative INR inflows</span>
+  </article>
+
+  <article class="kpi-card kpi-withdrawals">
+    <span class="kpi-label">Total Withdrawals</span>
+    <strong class="kpi-value" id="kpiWithdrawals">{{ kpis.total_withdrawals|format_inr }}</strong>
+    <span class="kpi-sub">Cumulative INR outflows</span>
+  </article>
+
+  <article class="kpi-card kpi-transfers">
+    <span class="kpi-label">Transfer Volume</span>
+    <strong class="kpi-value" id="kpiTransfers">{{ kpis.total_transfer_volume|format_inr }}</strong>
+    <span class="kpi-sub">Peer-to-peer ledger volume</span>
+  </article>
+
+  <article class="kpi-card kpi-flagged">
+    <span class="kpi-label">Flagged Transactions</span>
+    <strong class="kpi-value"><span id="kpiFlagged">{{ kpis.flagged_count }}</span> <small>/ <span id="kpiTxTotal">{{ kpis.total_tx_count }}</span></small></strong>
+    <span class="kpi-sub">Threshold &ge; {{ suspicious_threshold|format_inr }} or velocity</span>
+  </article>
+</section>
+
+<section class="charts-grid">
+  <article class="card">
+    <div class="card-header">
+      <h2>INR Volume by Transaction Type</h2>
+      <p>Distribution across Deposits, Withdrawals, and Transfers.</p>
+    </div>
+    <div class="chart-container">
+      <canvas id="volumeByTypeChart"></canvas>
+    </div>
+  </article>
+
+  <article class="card">
+    <div class="card-header-row" style="margin-bottom: 0.75rem;">
+      <div>
+        <h2>Daily Transaction Trend (Last 14 Active Days)</h2>
+        <p>Daily INR volume breakdown by operation category.</p>
+      </div>
+      <span class="live-pill" id="analyticsLastUpdated">Live</span>
+    </div>
+    <div class="chart-container">
+      <canvas id="dailyTrendChart"></canvas>
+    </div>
+  </article>
+</section>
+
+<section class="card filter-card">
+  <form method="GET" action="{{ url_for('analytics') }}" data-api-url="{{ url_for('api_analytics') }}" id="analyticsFilterForm" class="filter-grid">
+    <div class="form-group">
+      <label for="q">Search Account / Tx / Reason</label>
+      <input
+        type="text"
+        id="q"
+        name="q"
+        value="{{ filters.q }}"
+        placeholder="Account ID, Tx ID, flag reason..."
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="type">Type</label>
+      <select id="type" name="type">
+        <option value="">All Types</option>
+        <option value="DEPOSIT" {% if filters.type == 'DEPOSIT' %}selected{% endif %}>DEPOSIT</option>
+        <option value="WITHDRAWAL" {% if filters.type == 'WITHDRAWAL' %}selected{% endif %}>WITHDRAWAL</option>
+        <option value="TRANSFER_OUT" {% if filters.type == 'TRANSFER_OUT' %}selected{% endif %}>TRANSFER_OUT</option>
+        <option value="TRANSFER_IN" {% if filters.type == 'TRANSFER_IN' %}selected{% endif %}>TRANSFER_IN</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="flagged">Risk Filter</label>
+      <select id="flagged" name="flagged">
+        <option value="">All Activity</option>
+        <option value="true" {% if filters.flagged == 'true' %}selected{% endif %}>Flagged / High-Risk Only</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="start_date">From Date</label>
+      <input type="date" id="start_date" name="start_date" value="{{ filters.start_date }}">
+    </div>
+
+    <div class="form-group">
+      <label for="end_date">To Date</label>
+      <input type="date" id="end_date" name="end_date" value="{{ filters.end_date }}">
+    </div>
+
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Filter</button>
+      <a href="{{ url_for('analytics') }}" id="analyticsResetBtn" class="btn btn-outline">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-header-row">
+    <div>
+      <h2>Monitored Transactions (<span id="analyticsCount">{{ transactions|length }}</span>)</h2>
+      <p>System-wide audit ledger ordered newest first. Click any row to inspect full transaction metadata.</p>
+    </div>
+  </div>
+
+  <div id="analyticsTableWrap">
+    {% if transactions %}
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Timestamp (UTC)</th>
+            <th>Account ID</th>
+            <th>Type</th>
+            <th>Counterparty</th>
+            <th>Description</th>
+            <th class="text-right">Amount (INR)</th>
+            <th>Compliance Flag</th>
+          </tr>
+        </thead>
+        <tbody id="analyticsTableBody">
+          {% for tx in transactions %}
+          <tr
+            class="tx-row-interactive {% if tx.flagged %}row-flagged{% endif %}"
+            data-tx-id="{{ tx.transaction_id }}"
+            data-account-id="{{ tx.account_id }}"
+            data-type="{{ tx.type }}"
+            data-counterparty="{{ tx.counterparty_account_id or 'SELF' }}"
+            data-amount="{{ tx.amount|format_inr }}"
+            data-timestamp="{{ tx.timestamp|format_utc }}"
+            data-description="{{ tx.description or '-' }}"
+            data-flagged="{{ 'true' if tx.flagged else 'false' }}"
+            data-flag-reason="{{ tx.flag_reason or '' }}"
+          >
+            <td class="mono nowrap">{{ tx.timestamp|format_utc }}</td>
+            <td class="mono fw-semibold">{{ tx.account_id }}</td>
+            <td><span class="tx-badge tx-{{ tx.type|lower }}">{{ tx.type }}</span></td>
+            <td class="mono">{{ tx.counterparty_account_id or 'SELF' }}</td>
+            <td>{{ tx.description or '-' }}</td>
+            <td class="text-right mono fw-semibold">{{ tx.amount|format_inr }}</td>
+            <td>
+              {% if tx.flagged %}
+                <span class="badge badge-warning">FLAGGED</span>
+                <div class="flag-reason">{{ tx.flag_reason }}</div>
+              {% else %}
+                <span class="badge badge-neutral">CLEAR</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <p>No system transactions found for the current filter criteria.</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<div id="txInspectorModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="txModalTitle">
+  <div class="modal-card">
+    <div class="card-header-row" style="margin-bottom: 0.9rem;">
+      <div>
+        <span class="eyebrow">Ledger Audit Record</span>
+        <h2 id="txModalTitle">Transaction Details</h2>
+      </div>
+      <button type="button" id="txModalClose" class="alert-close" aria-label="Close details">&times;</button>
+    </div>
+    <dl class="detail-grid" id="txModalBody"></dl>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.__CLOUDBANK_INITIAL_CHART_DATA__ = {{ chart_data|tojson }};
+</script>
+{% endblock %}

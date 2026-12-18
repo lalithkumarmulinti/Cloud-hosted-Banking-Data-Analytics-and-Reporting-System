@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} {{ title }} | CloudBank Analytics{% endblock %}
+
+{% block content %}
+<div class="error-state-wrap">
+  <div class="card error-card">
+    <span class="error-code">{{ code }}</span>
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <div class="header-actions" style="justify-content: center;">
+      <a href="{{ url_for('index') }}" class="btn btn-primary">Return to Home</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

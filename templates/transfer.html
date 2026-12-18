@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Transfer INR | CloudBank Analytics{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Instant Account-to-Account Transfer</span>
+    <h1>Transfer Indian Rupees (₹)</h1>
+    <p class="page-subtitle">
+      Send funds instantaneously between active 10-digit CloudBank accounts with atomic overdraft protection.
+    </p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline">Back to Dashboard</a>
+  </div>
+</div>
+
+<div class="transfer-grid">
+  <section class="card">
+    <div class="card-header">
+      <h2>Initiate INR Transfer</h2>
+      <p>From Account: <strong class="mono">{{ user.account_id }}</strong> ({{ user.full_name }})</p>
+    </div>
+
+    <form method="POST" action="{{ url_for('transfer') }}" data-api-url="{{ url_for('api_transfer') }}" class="form-stack js-amount-form js-async-transfer-form" id="transferForm" novalidate>
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label for="recipient_account_id">Recipient 10-Digit Account Number</label>
+        <input
+          type="text"
+          id="recipient_account_id"
+          name="recipient_account_id"
+          value="{{ form_data.get('recipient_account_id', '') }}"
+          pattern="\d{10}"
+          maxlength="10"
+          inputmode="numeric"
+          placeholder="e.g. 1000123456"
+          required
+        >
+        <small class="field-hint" id="recipientLookupStatus">Must be an active 10-digit CloudBank account different from your own.</small>
+      </div>
+
+      <div class="form-group">
+        <label for="transfer_amount">Transfer Amount (INR ₹)</label>
+        <div class="input-prefix-wrap">
+          <span class="input-prefix">₹</span>
+          <input
+            type="number"
+            id="transfer_amount"
+            name="amount"
+            value="{{ form_data.get('amount', '') }}"
+            step="0.01"
+            min="0.01"
+            placeholder="5000.00"
+            required
+          >
+        </div>
+        <div class="preset-pills" aria-label="Quick amount presets">
+          <button type="button" class="pill-btn" data-target="transfer_amount" data-amount="1000">₹1,000</button>
+          <button type="button" class="pill-btn" data-target="transfer_amount" data-amount="5000">₹5,000</button>
+          <button type="button" class="pill-btn" data-target="transfer_amount" data-amount="25000">₹25,000</button>
+          <button type="button" class="pill-btn" data-target="transfer_amount" data-amount="50000">₹50,000</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="transfer_description">Payment Description / Reference</label>
+        <input
+          type="text"
+          id="transfer_description"
+          name="description"
+          value="{{ form_data.get('description', '') }}"
+          maxlength="200"
+          placeholder="e.g. Invoice #402 settlement / Family remittance"
+        >
+      </div>
+
+      <div id="thresholdWarning" class="alert alert-warning hidden">
+        <span>
+          <strong>Compliance Notice:</strong> Transfers of {{ suspicious_threshold|format_inr }} or more
+          trigger automated compliance flagging and Amazon SNS alerting.
+        </span>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Confirm &amp; Transfer INR</button>
+    </form>
+  </section>
+
+  <aside class="stack-gap">
+    <div class="balance-hero-card">
+      <div class="balance-label">Available Source Balance</div>
+      <div class="balance-amount" id="transferBalanceAmount">{{ user.balance|format_inr }}</div>
+      <div class="balance-meta">
+        <div>
+          <span class="meta-label">Sender ID</span>
+          <strong class="mono">{{ user.account_id }}</strong>
+        </div>
+        <div>
+          <span class="meta-label">Currency</span>
+          <strong>INR (₹)</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>How CloudBank Secures Transfers</h3>
+      <ul class="info-list">
+        <li><strong>Recipient Verification:</strong> Confirms the 10-digit beneficiary account exists and is <code>ACTIVE</code>.</li>
+        <li><strong>Conditional Debit:</strong> Uses DynamoDB <code>ConditionExpression (balance &gt;= :amt)</code> to eliminate race-condition overdrafts.</li>
+        <li><strong>Dual-Entry Ledger:</strong> Writes both <code>TRANSFER_OUT</code> and <code>TRANSFER_IN</code> with automatic rollback on failure.</li>
+        <li><strong>Real-Time AML Check:</strong> Evaluates threshold ({{ suspicious_threshold|format_inr }}) and rapid velocity rules.</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const amountInput = document.getElementById("transfer_amount");
+    const warningEl = document.getElementById("thresholdWarning");
+    const threshold = {{ suspicious_threshold|float }};
+    if (!amountInput || !warningEl) return;
+
+    function checkThreshold() {
+      const val = parseFloat(amountInput.value);
+      if (!isNaN(val) && val >= threshold) {
+        warningEl.classList.remove("hidden");
+      } else {
+        warningEl.classList.add("hidden");
+      }
+    }
+
+    amountInput.addEventListener("input", checkThreshold);
+    checkThreshold();
+  })();
+</script>
+{% endblock %}
